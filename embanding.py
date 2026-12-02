@@ -1,19 +1,26 @@
 from sentence_transformers import SentenceTransformer
 import numpy as np
 from pathlib import Path
+import hashlib
 
-model = SentenceTransformer('intfloat/multilingual-e5-small')   # один раз при импорте
+MODEL_NAME = 'intfloat/multilingual-e5-small'
+
+model = SentenceTransformer(MODEL_NAME)   # один раз при импорте
 
 
-def chunk_vecs(chunks, mode = ''):
-    if Path("vecs.npy").exists() and mode != "encode":
-        return np.load("vecs.npy")
+def chunk_vecs(chunks):
+    cache = generate_cache(chunks)
+    if cache.exists():
+        return np.load(cache)
     else:
-        texts = ["passage: " + c for c in chunks]
+        texts = ["passage: " + c["text"] for c in chunks]
         res = model.encode(texts, normalize_embeddings=True, show_progress_bar=True)
-        np.save("vecs.npy", res)
+        np.save(cache, res)
         return res
     
 def query_vec(query: str):
-    model = SentenceTransformer('intfloat/multilingual-e5-small')
-    return model.encode("query: " + query, normalize_embeddings=True, show_progress_bar=True)
+    return model.encode("query: " + query, normalize_embeddings=True)
+
+def generate_cache(chunks):
+    text = MODEL_NAME + '\n'.join([chunk["text"] for chunk in chunks])
+    return Path(f"vecs_{hashlib.md5(text.encode("utf-8")).hexdigest()[:10]}.npy")

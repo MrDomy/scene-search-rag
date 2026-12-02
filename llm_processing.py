@@ -8,7 +8,7 @@ API_KEY = os.environ["GEMINI_API_KEY"]
 
 def get_responce(chunks, query):
     client = genai.Client(api_key = API_KEY)
-    found = '\n\n'.join(f"Фрагмент {n}: {c}" for n, c in enumerate(chunks, start=1))
+    found = '\n\n'.join(f"Фрагмент книги{c["source"]} номер {c["num"]}: {c["text"]}" for c in chunks)
     prompt = f""" 
     Ты - поискова система сцен. Пользователь просит тебя найти сцену в файле. Ты получаешь фрагменты текста, наиболее подходящие под описание пользователя, и на основе этой информации выдаешь ответ пользователю
     Вопрос пользователя:

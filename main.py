@@ -1,4 +1,4 @@
-from chunker import get_chunks
+from chunker import load_corpus
 from embanding import chunk_vecs, query_vec
 from multiplication import get_score
 from filter import best_result
@@ -6,8 +6,7 @@ from llm_processing import get_responce
 
 # что если сам запрос больше 190 символов?
 
-chunks = get_chunks("fics/all_sheckley_stories.txt")
-#print(chunks[:10])
+chunks = load_corpus("fics")
 vecs = chunk_vecs(chunks)
 print("Ну хз, попробуй что-нибудь ввести")
 query = input()

@@ -1,5 +1,5 @@
 __pycache__/
 .venv/
 .env
-vecs.npy
+vecs_*.npy
 fics/
