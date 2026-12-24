@@ -10,7 +10,7 @@ from retrieval import MODES, TOP_K, Search
 
 
 def parse_args():
-    parser = argparse.ArgumentParser(description="Поиск сцен в рассказах Шекли")
+    parser = argparse.ArgumentParser(description="Поиск сцен в рассказах")
     parser.add_argument("--mode", choices=MODES, default="hybrid")
     parser.add_argument("--ce", action="store_true", help="включить реранкер")
     parser.add_argument("--llm", action="store_true", help="отправлять запрос и выдачу в Luna")
@@ -42,7 +42,7 @@ def ask_luna(query, chunks):
 
 def find_chunks(engine, query, args):
     start = perf_counter()
-    print("  Ищу сцену… Первый запрос может занять минуту.", flush=True)
+    print("  Ищу сцену...", flush=True)
     try:
         ids = engine.search(query, args.mode, args.ce)
     except (OSError, RuntimeError, ImportError, ValueError) as exc:
