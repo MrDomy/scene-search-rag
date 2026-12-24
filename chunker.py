@@ -4,7 +4,13 @@ STEP = 120
 
 def split_words(text, chunk_size = CHUNK, step = STEP):
     words = text.split()
-    return [' '.join(words[i:i+chunk_size]) for i in range(0, len(words), step)]
+    chunks = []
+    for start in range(0, len(words), step):
+        end = start + chunk_size
+        chunks.append(" ".join(words[start:end]))
+        if end >= len(words):
+            break
+    return chunks
 
 def load_corpus(folder, chunk_size=CHUNK, step=STEP):
     chunks = []

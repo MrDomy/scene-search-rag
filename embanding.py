@@ -5,7 +5,7 @@ import hashlib
 
 MODEL_NAME = 'intfloat/multilingual-e5-small'
 
-model = SentenceTransformer(MODEL_NAME)   # один раз при импорте
+model = SentenceTransformer(MODEL_NAME)
 
 
 def chunk_vecs(chunks):
@@ -23,4 +23,5 @@ def query_vec(query: str):
 
 def generate_cache(chunks):
     text = MODEL_NAME + '\n'.join([chunk["text"] for chunk in chunks])
-    return Path(f"vecs_{hashlib.md5(text.encode("utf-8")).hexdigest()[:10]}.npy")
+    digest = hashlib.md5(text.encode("utf-8")).hexdigest()[:10]
+    return Path(__file__).with_name(f"vecs_{digest}.npy")

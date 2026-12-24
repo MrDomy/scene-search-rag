@@ -1,81 +1,68 @@
-from embanding import query_vec, chunk_vecs
-from chunker import load_corpus
+import argparse
+from statistics import median
+from time import perf_counter
 
-from multiplication import get_score
-from filter import ranking
-import eval_queries
+from eval_queries import CONTROL_QUERIES, QUERIES
+from retrieval import POOL, TOP_K, Search
 
-def normalize(text: str) -> str:
-    return ' '.join(text.lower().replace('ё', 'е').split())
+CONFIGS = [
+    ("dense", False), ("bm25", False), ("hybrid", False),
+    ("dense", True), ("hybrid", True),
+]
 
-def relevant_ids(chunks: list[str], spans: list[str]) -> set[int]:
-    '''принимает чанки и верные фрагменты чанков. Возвращает номера чанков, в которых нашлись верные фрагменты'''
-    result = set()
+
+def normalize(text):
+    return " ".join(text.lower().replace("ё", "е").split())
+
+
+def gold_ids(chunks, case):
+    anchors = [normalize(s) for s in case["spans"] if s.strip()]
+    gold = set()
     for i, chunk in enumerate(chunks):
-        chunk = normalize(chunk["text"])
-        if any(normalize(span) in chunk for span in spans):
-            result.add(i)
-    return result
+        if chunk["source"] == case["book"]:
+            text = normalize(chunk["text"])
+            if any(s in text for s in anchors):
+                gold.add(i)
+    if not gold:
+        raise ValueError(f"Проверь разметку: {case['query']}")
+    return gold
 
-def hit_at_k(ranked: list[int], relevant: set[int], k: int) -> float:
-    for chunk_num in ranked[:k]:
-        if chunk_num in relevant: return 1.0
-    return 0.0
 
-def reciprocal_rank(ranked: list[int], relevant: set[int]) -> float:
-    for place, chunk_num in enumerate(ranked, start=1):
-        if chunk_num in relevant:
-            return 1/place
-    return 0.0
+def first_rank(ids, gold):
+    return next((r for r, i in enumerate(ids, 1) if i in gold), None)
 
-def show_top(chunks: list[dict], found: list[int], scores, n: int = 3) -> None:
-    for i in found[:n]:
-        c = chunks[i]
-        preview = c["text"][:110].replace("\n", " ")
-        print(f"    [{c['source']} #{c['num']}] ({scores[i]:.3f}): {preview}...")
 
-def evaluate(chunks, vecs, queries):
-    h1, h3, h5, rr, b1 = [], [], [], [], []
-    for query in queries:
-        correct_chunks = relevant_ids(chunks, query["spans"])
-        if not correct_chunks:
-            print("Пропуск (цитата не найдена):", query["query"])
+def evaluate(fast=False, details=False, queries=QUERIES):
+    engine = Search()
+    cases = [(q, gold_ids(engine.chunks, q)) for q in queries]
+    n = len(cases)
+    print(f"Чанков {len(engine.chunks)}, запросов {n}. Время без загрузки моделей и LLM.")
+    print(f"Метод        Hit@1  Hit@{TOP_K} Hit@{POOL}  MRR@{POOL}   p50, мс")
+    for mode, ce in CONFIGS:
+        if ce and fast:
             continue
+        engine.search(cases[0][0]["query"], mode, ce)
+        ranks, times = [], []
+        for case, gold in cases:
+            start = perf_counter()
+            ids = engine.search(case["query"], mode, ce)
+            times.append(1000 * (perf_counter() - start))
+            ranks.append(first_rank(ids, gold))
 
-        current_query_vec = query_vec(query["query"])
-        scores = get_score(current_query_vec, vecs)
-        found_chunks = ranking(scores)
+        hits = [sum(r is not None and r <= k for r in ranks) / n for k in (1, TOP_K, POOL)]
+        mrr = sum(1 / r for r in ranks if r is not None) / n
+        name = mode + ("+CE" if ce else "")
+        print(f"{name:<11} {hits[0]:6.0%} {hits[1]:6.0%} {hits[2]:6.0%} "
+              f"{mrr:7.3f} {median(times):9.1f}", flush=True)
+        if details:
+            for (case, _), rank in zip(cases, ranks):
+                print(f"   {rank or '—':>2}   {case['query']}")
 
-        rr_score = reciprocal_rank(found_chunks, correct_chunks)
-        place = round(1 / rr_score) if rr_score > 0 else None
-        print(f"Место {place}: {query['query']}")
 
-        if place is None or place > 3:
-            expected = [f"{chunks[i]['source']} #{chunks[i]['num']}" for i in sorted(correct_chunks)]
-            print(f"  Ожидались: {', '.join(expected)}")
-            show_top(chunks, found_chunks, scores)
-
-        h1.append(hit_at_k(found_chunks, correct_chunks, 1))
-        h3.append(hit_at_k(found_chunks, correct_chunks, 3))
-        h5.append(hit_at_k(found_chunks, correct_chunks, 5))
-        rr.append(rr_score)
-        b1.append(1.0 if chunks[found_chunks[0]]["source"] == query["book"] else 0.0)
-
-    n = len(rr)
-    if n == 0:
-        print("Ни один запрос не попал в оценку.")
-        return {}
-
-    metrics = {
-        "hit@1": sum(h1) / n,
-        "hit@3": sum(h3) / n,
-        "hit@5": sum(h5) / n,
-        "mrr": sum(rr) / n,
-        "book@1": sum(b1) / n,
-    }
-
-    print(f"\nЗапросов в оценке: {n}")
-    for name, val in metrics.items():
-        print(f"{name:7s}: {val:.3f}")
-
-    return metrics
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Оценка локального поиска на размеченных запросах")
+    parser.add_argument("--fast", action="store_true", help="пропустить Cross-Encoder")
+    parser.add_argument("--details", action="store_true", help="показать места по запросам")
+    parser.add_argument("--control", action="store_true", help="проверить новые сцены")
+    args = parser.parse_args()
+    evaluate(args.fast, args.details, CONTROL_QUERIES if args.control else QUERIES)

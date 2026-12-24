@@ -3,3 +3,5 @@ __pycache__/
 .env
 vecs_*.npy
 fics/
+fics_old/
+repomix-output.xml
