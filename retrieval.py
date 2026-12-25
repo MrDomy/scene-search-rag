@@ -5,7 +5,7 @@ import numpy as np
 from chunker import load_corpus
 from lexical import BM25
 
-FICS = Path(__file__).with_name("fics")
+FICS = Path(__file__).with_name("fics_new")
 MODES = ("dense", "bm25", "hybrid")
 POOL = 20
 TOP_K = 5
@@ -33,7 +33,7 @@ class Search:
     def __init__(self):
         self.chunks = load_corpus(FICS)
         if not self.chunks:
-            raise ValueError("В fics нужны непустые файлы .txt в UTF-8")
+            raise ValueError("В fics_new нужны непустые файлы .txt в UTF-8")
         self.bm = None
         self.vecs = None
 
